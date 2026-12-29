@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<title>Nyaya Mitra</title>
+<style>
+body{font-family:Arial;background:#eef3ff;padding:20px}
+.box{max-width:850px;margin:auto;background:#fff;padding:25px;border-radius:18px}
+button{background:#2456c8;color:#fff;border:0;padding:13px 18px;margin:6px;border-radius:10px;font-size:16px;cursor:pointer}
+.red{background:#c62828;font-size:22px;padding:20px}.green{background:#188038}
+#chat{height:350px;overflow:auto;border:1px solid #ccc;border-radius:12px;padding:15px;background:#f9fbff}
+.msg{padding:12px;margin:10px 0;border-radius:12px;white-space:pre-wrap}
+.user{background:#dce8ff;text-align:right}.bot{background:#e8f5e9}
+.warn{background:#fff3cd;padding:12px;border-radius:10px}
+</style></head><body>
+<div class="box">
+<div style="text-align:center"><div style="font-size:55px">⚖️</div>
+<div style="font-size:30px;font-weight:bold;color:#173a8a">Nyaya Mitra</div>
+<div>తెలుగు | English</div></div>
+<p class="warn" id="warn">ఇది legal information మాత్రమే, lawyer advice కాదు. / This is legal information only, not lawyer advice.</p>
+<div id="langBox"><h3>మీకు ఏ భాష కావాలి? / Which language?</h3>
+<button onclick="setLang('te')">తెలుగు</button>
+<button onclick="setLang('en')">English</button></div>
+<div id="chat"></div><br>
+<button class="red" id="micBtn" onclick="startMic()">🎤 Mic</button><br>
+<label id="fileLabel">Photo/File: <input type="file" id="file" onchange="fileAdded()"></label><br>
+<button onclick="quick('deposit rent tenant')" id="depBtn">Deposit</button>
+<button class="green" onclick="exportDoc()">Export</button>
+<button onclick="showGlossary()">Glossary</button>
+<p>Emergency: 112 | Women: 181 | Cyber: 1930</p>
+</div>
+<script>
+const KB=[
+{keys:["jeetham","salary","wage","జీతం"],law:"Code on Wages 2019 Sec 17",source:"https://www.indiacode.nic.in/handle/123456789/15793",pub:"2019-08-08",ver:"2026-12-29",te:"జీతం ఇవ్వకపోతే owner కి written గా అడగండి. Payslip, bank proof పెట్టుకోండి. తర్వాత Labour Commissioner దగ్గర complaint ఇవ్వవచ్చు.",en:"Ask your employer in writing. Keep your payslip and bank proof. Then approach the Labour Commissioner."},
+{keys:["police","fir","complaint","పోలీసు","ఫిర్యాదు"],law:"BNSS 2023 Sec 173",source:"https://www.indiacode.nic.in/handle/123456789/20062",pub:"2023-12-25",ver:"2026-12-29",te:"Police FIR తీసుకోకపోతే SP కి written complaint ఇవ్వవచ్చు, లేదా Magistrate ని approach అవ్వవచ్చు.",en:"If the police refuse to take your FIR, write to the SP or approach the Magistrate."},
+{keys:["violence","kodutunnaru","domestic","కొడుతున్నారు"],law:"Domestic Violence Act 2005 Sec 12",source:"https://www.indiacode.nic.in/handle/123456789/2021",pub:"2005-09-14",ver:"2026-12-29",te:"Danger లో ఉంటే safe place కి వెళ్లి 112 లేదా 181 call చేయండి. తర్వాత Protection Officer దగ్గరికి వెళ్లవచ్చు.",en:"Go to a safe place and call 112 or 181. Then approach the Protection Officer."},
+{keys:["deposit","rent","tenant","డిపాజిట్","అద్దె"],law:"Model Tenancy Act 2021",source:"https://mohua.gov.in/cms/model-tenancy-act.php",pub:"2021-06-02",ver:"2026-12-29",te:"Deposit కోసం agreement, receipt తో written గా అడగండి. తర్వాత Rent Authority కి వెళ్లవచ్చు.",en:"Ask in writing with your agreement and receipt. Then approach the Rent Authority."},
+{keys:["notice","court","నోటీసు","కోర్టు"],law:"Court Notice",source:"https://www.indiacode.nic.in",te:"ముందు నోటీసులో date చూడండి. ఆ date miss avvakandi. Documents: నోటీసు copy, Aadhaar copy, sambandhinchina papers anni teesukoni Lawyer ni kalavandi.",en:"First check the date in the notice. Do not miss that date. Documents: notice copy, Aadhaar copy, and all related papers. Take them and meet a lawyer."}];
+const T={
+te:{start:"సరే, తెలుగులోనే మాట్లాడుకుందాం. మీ సమస్య ఏంటి?",district:"Procedure చెప్పే ముందు, మీరు ఏ జిల్లాలో ఉన్నారు?",when:"ఇది ఎప్పుడు జరిగింది? Proof ఏమైనా ఉందా?",listen:"వింటున్నాను...",mic:"🎤 Mic తో సమస్య చెప్పండి",unknown:"Verified సమాచారం లేదు, నేను guess చేయను. జీతమా, police ఆ, ఇల్లా?",danger:"Danger ఉంటే 112 call చేయండి. నేను complaint automatic గా పంపను.",file:"File వచ్చింది, permanent గా store చేయను. మీ సమస్య ఏంటి?",warn:"ఇది possibility మాత్రమే, final judgement కాదు.",confirm:"మీరు అన్నది ఇదేనా?"},
+en:{start:"Okay, let's talk in English. What is your problem?",district:"Before I tell you the procedure, which district are you in?",when:"When did this happen? Do you have any proof?",listen:"Listening...",mic:"🎤 Tell Your Problem By Mic",unknown:"I have no verified information, so I will not guess. Is it salary, police, or house?",danger:"If you are in danger, call 112. I will not send a complaint automatically.",file:"File received. I will not store it permanently. What is your problem?",warn:"This is only a possibility, not a final judgement.",confirm:"Did you say this?"}
+};
+let lang="te",step=0,current=null,last="",girlAudio=null,queue=[];
+function add(t,w){let d=document.createElement("div");d.className="msg "+w;d.innerText=t.replace(/\b[6-9]\d{9}\b/g,"[PHONE HIDDEN]");chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+function speak(t){
+if(girlAudio)girlAudio.pause();
+queue=t.match(/[^.!?\n]+[.!?]?/g).filter(s=>s.trim());
+nextVoice();
+}
+function nextVoice(){
+if(!queue.length)return;
+let s=queue.shift().trim();
+girlAudio=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl="+lang+"&q="+encodeURIComponent(s));
+girlAudio.onended=nextVoice;
+girlAudio.play();
+}
+function bot(t){last=t;add(t,"bot");speak(t);}
+function setLang(l){
+lang=l;langBox.style.display="none";
+micBtn.innerText=T[lang].mic;
+bot(T[lang].start);
+}
+function startMic(){
+let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){alert("Please use Chrome");return;}
+let r=new SR();r.lang=lang=="te"?"te-IN":"en-IN";
+add(T[lang].listen,"bot");
+r.onresult=e=>{
+let t=e.results[0][0].transcript;
+if(confirm(T[lang].confirm+"\n"+t))handle(t);
+};
+r.onerror=()=>alert(lang=="te"?"Mic permission ఇవ్వండి":"Please give mic permission");
+r.start();
+}
+function quick(t){handle(t);}
+function fileAdded(){if(file.files[0]){add("File: "+file.files[0].name,"user");bot(T[lang].file);}}
+function handle(t){add(t,"user");setTimeout(()=>answer(t),400);}
+function answer(t){
+let x=t.toLowerCase();
+if(x.includes("తెలుగు")||x.includes("telugu")){setLang("te");return;}
+if(x.includes("english")||x.includes("ఇంగ్లీష్")||x.includes("ఇంగ్లిష్")){setLang("en");return;}
+if(x.includes("danger")||x.includes("కొడుతున్నారు"))bot(T[lang].danger);
+if(step==1){step=2;bot(T[lang].when);return;}
+if(step==2){step=0;give();return;}
+current=KB.find(k=>k.keys.some(w=>x.includes(w)));
+if(!current){bot(T[lang].unknown);return;}
+step=1;bot(T[lang].district);
+}
+function give(){
+bot((lang=="te"?current.te:current.en)+"\n\nLaw: "+current.law+"\nSource: "+current.source+"\nPublished: "+current.pub+"\nLast Verified: "+current.ver+"\nWarning: "+T[lang].warn);
+}
+function showGlossary(){add("FIR = Police complaint\nMagistrate = న్యాయమూర్తి / Judge\nLabour Commissioner = కార్మిక అధికారి / Labour officer","bot");}
+function exportDoc(){
+if(!last){alert(lang=="te"?"ముందు సమస్య చెప్పండి":"Tell your problem first");return;}
+if(confirm(last)){
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([last]));
+a.download="NyayaMitra.txt";a.click();
+}
+}
+add("మీకు ఏ భాష కావాలి :- తెలుగు\nChoose Language :- English","bot");
+</script>
+</body></html>
